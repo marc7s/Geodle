@@ -7,7 +7,10 @@ import {
 } from '@/types/routing/dynamicParams';
 import { GameRegion, gameRegions } from '@/types/routing/generated/regions';
 import { Country } from '@prisma/client';
-import { Graph } from 'graph-data-structure';
+import {
+  Graph,
+  shortestPaths as findShortestPaths,
+} from 'graph-data-structure';
 import { getRegionSolutionLimits } from '@/optimizations';
 
 export interface CountryPathSolution {
@@ -47,7 +50,7 @@ async function generateSolutions(
     1
   );
 
-  const graph = Graph();
+  const graph = new Graph<string>();
   // Filled in once the graph is built, for fast lookups
   let graphNodes: Set<string> = new Set();
   const solutions: Map<PairID, CountryPathSolution> = new Map();
@@ -65,9 +68,12 @@ async function generateSolutions(
 
     let shortestPaths: string[][] = [];
     try {
-      shortestPaths = graph
-        .shortestPaths(end.iso3Code, start.iso3Code) // The returned paths are reversed, so search from end to start instead
-        .map((path) => path.filter((p) => typeof p === 'string'));
+      // The returned paths are reversed, so search from end to start instead
+      shortestPaths = findShortestPaths(
+        graph,
+        end.iso3Code,
+        start.iso3Code
+      ).map((path) => path.nodes);
     } catch (err: any) {
       // There are many cases where it is not possible to find a path between two countries
       // This throws an error, but we can safely ignore it and discard this solution attempt
@@ -117,7 +123,7 @@ async function generateSolutions(
     );
   });
 
-  graphNodes = new Set(graph.nodes());
+  graphNodes = new Set(graph.nodes);
 
   // Generate solutions for all country pairs. Impossible solutions will be discarded
   for (let i = 0; i < countries.length; i++) {
